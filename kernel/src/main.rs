@@ -9,9 +9,12 @@ use core::fmt::Write;
 use limine::BaseRevision;
 use limine::request::{RequestsEndMarker, RequestsStartMarker};
 
+use crate::memory::print_memory_map;
+
 mod framebuffer;
 mod interupts;
 mod gdt;
+mod memory;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -40,11 +43,15 @@ unsafe extern "C" fn kmain() -> ! {
 
     // Setup the global descriptor table
     gdt::init_gdt();
-
+ 
     // Load the interupt descriptor table
     interupts::init_idt();
 
-    println!("Hello from rust-os!\nSecond line of text.");
+    println!("Hello from rust-os!\n");
+
+    // Setup the memory subsystem
+    memory::print_memory_map();
+    memory::init_memory();
 
     loop {
         unsafe {asm!("hlt")};
