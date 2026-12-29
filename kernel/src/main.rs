@@ -3,6 +3,7 @@
 #![feature(unsafe_attributes)]
 
 use core::arch::asm;
+use core::fmt::Write;
 
 use limine::BaseRevision;
 use limine::request::{RequestsEndMarker, RequestsStartMarker};
@@ -41,11 +42,18 @@ unsafe extern "C" fn kmain() -> ! {
 }
 
 #[panic_handler]
-fn rust_panic(_info: &core::panic::PanicInfo) -> ! {
-    unsafe {
-        loop{
-            asm!("hlt");
+fn rust_panic(info: &core::panic::PanicInfo) -> ! {
+    // A panicking kernel should not be interupted
+    unsafe { asm!("cli") };
+
+    // Only print the panic if the writer is unlocked and already setup
+    if let Some(mut guard) = framebuffer::WRITER.try_lock() {
+        if let Some(writer) = guard.as_mut() {
+            let _ = writeln!(writer, "{info}");
         }
     }
-}
 
+    loop {
+        unsafe { asm!("hlt") };
+    }
+}
