@@ -6,6 +6,7 @@ edition = "2024"
 
 [dependencies]
 limine = "0.5.0"
+spin = "0.12.3"
 
 [package.metadata.qemu_runner]
 limine-branch = "v8.x-binary"
