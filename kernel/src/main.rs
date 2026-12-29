@@ -1,6 +1,7 @@
 #![no_std]
 #![no_main]
 #![feature(unsafe_attributes)]
+#![feature(abi_x86_interrupt)]
 
 use core::arch::asm;
 use core::fmt::Write;
@@ -9,6 +10,7 @@ use limine::BaseRevision;
 use limine::request::{RequestsEndMarker, RequestsStartMarker};
 
 mod framebuffer;
+mod interupts;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -32,7 +34,12 @@ unsafe extern "C" fn kmain() -> ! {
     // removed by the linker.
     assert!(BASE_REVISION.is_supported());
 
+    // Setup the frame buffer
     framebuffer::setup_framebuffer();
+
+    // Load the interupt descriptor table
+    interupts::init_idt();
+
     println!("Hello from rust-os!\nSecond line of text.");
 
     loop {

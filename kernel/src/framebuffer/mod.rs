@@ -191,5 +191,9 @@ macro_rules! println {
 #[doc(hidden)]
 pub fn _print(args: fmt::Arguments) {
     use core::fmt::Write;
-    WRITER.lock().as_mut().unwrap().write_fmt(args).unwrap();
+
+    // An interrupt handler that prints would deadlock if it interrupted the lock holder on this core
+    x86_64::instructions::interrupts::without_interrupts(|| {
+        WRITER.lock().as_mut().unwrap().write_fmt(args).unwrap();
+    });
 }
