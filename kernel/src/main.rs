@@ -7,6 +7,8 @@ use core::arch::asm;
 use limine::BaseRevision;
 use limine::request::{FramebufferRequest, RequestsEndMarker, RequestsStartMarker};
 
+mod font;
+
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
 /// Be sure to mark all limine requests with #[used], otherwise they may be removed by the compiler.
@@ -35,20 +37,38 @@ unsafe extern "C" fn kmain() -> ! {
 
     if let Some(framebuffer_response) = FRAMEBUFFER_REQUEST.get_response() {
         if let Some(framebuffer) = framebuffer_response.framebuffers().next() {
-            for i in 0..100_u64 {
-                // Calculate the pixel offset using the framebuffer information we obtained above.
-                // We skip `i` scanlines (pitch is provided in bytes) and add `i * 4` to skip `i` pixels forward.
-                let pixel_offset = i * framebuffer.pitch() + i * 4;
-
-                // Write 0xFFFFFFFF to the provided pixel offset to fill it white.
-                unsafe {
-                    framebuffer
-                        .addr()
-                        .add(pixel_offset as usize)
-                        .cast::<u32>()
-                        .write(0xFFFFFFFF)
-                };
+            // Clear screen to black
+            let fb_ptr = framebuffer.addr();
+            let pitch = framebuffer.pitch();
+            let height = framebuffer.height();
+            let width = framebuffer.width();
+            for row in 0..height {
+                for col in 0..width {
+                    let offset = row * pitch + col * 4;
+                    unsafe {
+                        fb_ptr.add(offset as usize).cast::<u32>().write(0x00000000);
+                    }
+                }
             }
+
+            // Draw some text
+            font::draw_str(
+                framebuffer.addr(),
+                framebuffer.pitch(),
+                10,  // x
+                10,  // y
+                "Hello from rust-os!\nSecond line of text.",
+                0x00FFFFFF, // white
+            );
+
+            // Draw a single character at a different position
+            font::draw_char(
+                framebuffer.addr(),
+                framebuffer.pitch(),
+                10, 10 + 16, // x, y (below the first line, each line is 8px + 8px spacing)
+                b'A',
+                0x00FF0000, // red
+            );
         }
     }
     loop {
