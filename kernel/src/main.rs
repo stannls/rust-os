@@ -11,6 +11,7 @@ use limine::request::{RequestsEndMarker, RequestsStartMarker};
 
 mod framebuffer;
 mod interupts;
+mod gdt;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -36,6 +37,9 @@ unsafe extern "C" fn kmain() -> ! {
 
     // Setup the frame buffer
     framebuffer::setup_framebuffer();
+
+    // Setup the global descriptor table
+    gdt::init_gdt();
 
     // Load the interupt descriptor table
     interupts::init_idt();
