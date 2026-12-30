@@ -2,13 +2,16 @@ use limine::memory_map::EntryType;
 use limine::request::{HhdmRequest, MemoryMapRequest};
 use spin::Mutex;
 use x86_64::VirtAddr;
-use x86_64::structures::paging::OffsetPageTable;
+use x86_64::structures::paging::{FrameAllocator, Mapper, OffsetPageTable, Page, PageTableFlags, Size4KiB};
 
 use crate::memory::physical::BumpFrameAllocator;
 use crate::println;
 
 pub mod physical;
 pub mod paging;
+
+const KERNEL_STACK_GUARD: u64 = 0xffff_ff00_0000_0000;
+const KERNEL_STACK_PAGES: u64 = 16; // 64 KiB
 
 #[used]
 #[unsafe(link_section = ".requests")]
@@ -68,11 +71,15 @@ pub fn print_memory_map() {
 
 /// Sets up [`MAPPER`] and [`FRAME_ALLOCATOR`].
 ///
+/// # Returns
+///
+/// Returns start address of the new stack that is protected with a guard page.
+///
 /// # Panics
 ///
 /// Panics if it is called more than once, or if Limine did not respond to the memory map or HHDM
 /// request.
-pub fn init_memory() {
+pub fn init_memory() -> VirtAddr {
     let physical_memory_offset = HHDM_REQUEST
         .get_response()
         .expect("Limine did not respond to the HHDM request")
@@ -95,5 +102,44 @@ pub fn init_memory() {
         paging::activate_page_table(&new_mapper);
         new_mapper
     };
-    *mapper = Some(new_mapper);
+    let mapper = mapper.insert(new_mapper);
+
+    setup_kernel_stack(mapper, allocator)
+}
+
+/// Maps the kernel stack above an unmapped guard page and returns its top.
+fn setup_kernel_stack(mapper: &mut OffsetPageTable, frame_allocator: &mut BumpFrameAllocator) -> VirtAddr {
+    let bottom = VirtAddr::new(KERNEL_STACK_GUARD + 4096);
+    let stack_flags = PageTableFlags::PRESENT | PageTableFlags::WRITABLE | PageTableFlags::NO_EXECUTE;
+
+    // Allocate and setup stack pages
+    for i in 0..KERNEL_STACK_PAGES {
+        let page = Page::<Size4KiB>::containing_address(bottom + i * 4096);
+        let frame = frame_allocator.allocate_frame().expect("Out of memory.");
+        unsafe { mapper.map_to(page, frame, stack_flags, frame_allocator) }
+            .expect("failed to map kernel stack")
+            .flush(); 
+    };
+
+    bottom + KERNEL_STACK_PAGES * 4096
+}
+
+/// Switches to the stack ending at `stack_top` and calls `entry` on it.
+///
+/// # Safety
+///
+/// `stack_top` must be the 16-byte aligned top of a mapped, writable and unused stack.
+/// Nothing on the old stack is dropped, so don't hold any lock guards when calling this.
+pub unsafe fn switch_stack(stack_top: VirtAddr, entry: extern "C" fn() -> !) -> ! {
+    unsafe {
+        core::arch::asm!(
+            "mov rsp, {stack}",
+            "xor ebp, ebp",
+            "call {entry}",
+            "ud2",
+            stack = in(reg) stack_top.as_u64(),
+            entry = in(reg) entry,
+            options(noreturn),
+        );
+    }
 }

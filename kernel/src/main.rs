@@ -47,16 +47,22 @@ unsafe extern "C" fn kmain() -> ! {
     // Load the interupt descriptor table
     interupts::init_idt();
 
-    println!("Hello from rust-os!\n");
+    println!("Hello from rust-os!");
 
-    // Setup the memory subsystem
+    // Setup the memory subsystem and switch to new stack
     memory::print_memory_map();
-    memory::init_memory();
+    let kernel_stack = memory::init_memory();
+    unsafe { memory::switch_stack(kernel_stack, kernel_main) };
+
+}
+
+// The real kernel main function after setting up our own kernel stack.
+extern "C" fn kernel_main() -> ! {
+    println!("Memory initialization sucessfull.");
 
     loop {
         unsafe {asm!("hlt")};
     }
-
 }
 
 #[panic_handler]
