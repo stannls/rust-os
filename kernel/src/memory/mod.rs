@@ -9,9 +9,13 @@ use crate::println;
 
 pub mod physical;
 pub mod paging;
+pub mod heap;
 
 const KERNEL_STACK_GUARD: u64 = 0xffff_ff00_0000_0000;
 const KERNEL_STACK_PAGES: u64 = 16; // 64 KiB
+
+const KERNEL_HEAP_START: u64 = 0xffff_c000_0000_0000;
+const KERNEL_HEAP_PAGES: u64 = 256; // 1 MiB
 
 #[used]
 #[unsafe(link_section = ".requests")]
@@ -104,7 +108,11 @@ pub fn init_memory() -> VirtAddr {
     };
     let mapper = mapper.insert(new_mapper);
 
-    setup_kernel_stack(mapper, allocator)
+    let kernel_stack_top = setup_kernel_stack(mapper, allocator);
+    setup_kernel_heap(mapper, allocator);
+    unsafe { heap::init_heap(KERNEL_HEAP_START, KERNEL_HEAP_PAGES * 4096) };
+
+    kernel_stack_top
 }
 
 /// Maps the kernel stack above an unmapped guard page and returns its top.
@@ -141,5 +149,22 @@ pub unsafe fn switch_stack(stack_top: VirtAddr, entry: extern "C" fn() -> !) -> 
             entry = in(reg) entry,
             options(noreturn),
         );
+    }
+}
+
+
+/// Maps the kernel heap and hands it to the global allocator.
+///
+/// `Box`, `Vec` etc. can be used after this. Only call this once.
+fn setup_kernel_heap(mapper: &mut OffsetPageTable, frame_allocator: &mut BumpFrameAllocator) {
+    let start = VirtAddr::new(KERNEL_HEAP_START);
+    let heap_flags = PageTableFlags::PRESENT | PageTableFlags::WRITABLE | PageTableFlags::NO_EXECUTE;
+
+    for i in 0..KERNEL_HEAP_PAGES {
+        let page = Page::<Size4KiB>::containing_address(start + i * 4096);
+        let frame = frame_allocator.allocate_frame().expect("Out of memory.");
+        unsafe { mapper.map_to(page, frame, heap_flags, frame_allocator) }
+            .expect("failed to map kernel heap")
+            .ignore(); // was not present before, so there is nothing to flush
     }
 }

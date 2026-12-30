@@ -1,7 +1,9 @@
 #![no_std]
 #![no_main]
-#![feature(unsafe_attributes)]
 #![feature(abi_x86_interrupt)]
+
+#[macro_use]
+extern crate alloc;
 
 use core::arch::asm;
 use core::fmt::Write;
