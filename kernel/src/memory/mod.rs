@@ -73,7 +73,7 @@ pub fn print_memory_map() {
 /// Panics if it is called more than once, or if Limine did not respond to the memory map or HHDM
 /// request.
 pub fn init_memory() {
-    let hhdm_offset = HHDM_REQUEST
+    let physical_memory_offset = HHDM_REQUEST
         .get_response()
         .expect("Limine did not respond to the HHDM request")
         .offset();
@@ -86,11 +86,14 @@ pub fn init_memory() {
     let mut allocator = FRAME_ALLOCATOR.lock();
     assert!(mapper.is_none() && allocator.is_none(), "memory is already initialized");
 
-    // SAFETY: Limine's page tables are in bootloader reclaimable memory, which is mapped at the HHDM
-    // offset, and the assert above ensures that this is the only mapper
-    *mapper = Some(unsafe { paging::active_page_table(VirtAddr::new(hhdm_offset)) });
+    // Create initial bump allocator until we have kernel heap
+    let allocator = allocator.insert(unsafe { BumpFrameAllocator::new(entries) });
 
-    // SAFETY: the memory map comes from Limine, which leaves usable regions unused, and the assert
-    // above ensures that this is the only allocator
-    *allocator = Some(unsafe { BumpFrameAllocator::new(entries) });
+    // Create a new page table and activate it
+    let new_mapper = unsafe {
+        let new_mapper = paging::setup_page_table(VirtAddr::new(physical_memory_offset), allocator, entries);
+        paging::activate_page_table(&new_mapper);
+        new_mapper
+    };
+    *mapper = Some(new_mapper);
 }
