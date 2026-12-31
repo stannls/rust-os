@@ -4,7 +4,7 @@ use spin::Mutex;
 use x86_64::VirtAddr;
 use x86_64::structures::paging::{FrameAllocator, Mapper, OffsetPageTable, Page, PageTableFlags, Size4KiB};
 
-use crate::memory::physical::BumpFrameAllocator;
+use crate::memory::physical::{BitmapFrameAllocator, BumpFrameAllocator};
 use crate::println;
 
 pub mod physical;
@@ -32,7 +32,7 @@ static HHDM_REQUEST: HhdmRequest = HhdmRequest::new();
 pub static MAPPER: Mutex<Option<OffsetPageTable<'static>>> = Mutex::new(None);
 
 /// This is `None` until [`init_memory`] has been called.
-pub static FRAME_ALLOCATOR: Mutex<Option<BumpFrameAllocator>> = Mutex::new(None);
+pub static FRAME_ALLOCATOR: Mutex<Option<BitmapFrameAllocator>> = Mutex::new(None);
 
 /// Prints the offset of the higher half direct map and the physical memory map provided by Limine.
 ///
@@ -94,23 +94,25 @@ pub fn init_memory() -> VirtAddr {
         .entries();
 
     let mut mapper = MAPPER.lock();
-    let mut allocator = FRAME_ALLOCATOR.lock();
-    assert!(mapper.is_none() && allocator.is_none(), "memory is already initialized");
+    assert!(mapper.is_none(), "memory is already initialized");
 
     // Create initial bump allocator until we have kernel heap
-    let allocator = allocator.insert(unsafe { BumpFrameAllocator::new(entries) });
+    let mut allocator = unsafe { BumpFrameAllocator::new(entries) };
 
     // Create a new page table and activate it
     let new_mapper = unsafe {
-        let new_mapper = paging::setup_page_table(VirtAddr::new(physical_memory_offset), allocator, entries);
+        let new_mapper = paging::setup_page_table(VirtAddr::new(physical_memory_offset), &mut allocator, entries);
         paging::activate_page_table(&new_mapper);
         new_mapper
     };
     let mapper = mapper.insert(new_mapper);
 
-    let kernel_stack_top = setup_kernel_stack(mapper, allocator);
-    setup_kernel_heap(mapper, allocator);
+    let kernel_stack_top = setup_kernel_stack(mapper, &mut allocator);
+    setup_kernel_heap(mapper, &mut allocator);
     unsafe { heap::init_heap(KERNEL_HEAP_START, KERNEL_HEAP_PAGES * 4096) };
+
+    // SAFETY: we are still on Limine's stack, but no frames are allocated until the stack switch
+    *FRAME_ALLOCATOR.lock() = Some(unsafe { BitmapFrameAllocator::new(allocator) });
 
     kernel_stack_top
 }
