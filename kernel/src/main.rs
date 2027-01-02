@@ -13,6 +13,7 @@ use limine::request::{RequestsEndMarker, RequestsStartMarker};
 use x86_64::instructions::interrupts;
 
 use crate::interupts::pic::PICS;
+use crate::keyboard::KEYBOARD;
 use crate::timer::TIMER;
 
 mod framebuffer;
@@ -20,6 +21,7 @@ mod interupts;
 mod gdt;
 mod memory;
 mod timer;
+mod keyboard;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -66,8 +68,14 @@ extern "C" fn kernel_main() -> ! {
     println!("Memory initialization sucessfull.");
     // Initialize hardware interupts
     PICS.lock().init();
+
+    // Initialize timer
     TIMER.init();
     PICS.lock().set_masked(0, false);
+
+    // Initialize keyboard
+    KEYBOARD.init();
+    PICS.lock().set_masked(1, false);
 
     println!("Enabling interupts...");
     interrupts::enable();

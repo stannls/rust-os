@@ -1,4 +1,4 @@
-use crate::{gdt, println, timer};
+use crate::{gdt, keyboard, println, timer};
 use spin::LazyLock;
 use x86_64::registers::control::Cr2;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame, PageFaultErrorCode};
@@ -15,6 +15,7 @@ static IDT: LazyLock<InterruptDescriptorTable> = LazyLock::new(|| {
             .set_stack_index(gdt::DOUBLE_FAULT_IST_INDEX);
     }
     idt[pic::OFFSET].set_handler_fn(timer::timer_handler);
+    idt[pic::OFFSET + 1].set_handler_fn(keyboard::keyboard_handler);
     idt
 });
 
