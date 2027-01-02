@@ -15,6 +15,7 @@ use x86_64::instructions::interrupts;
 use crate::console::CONSOLE;
 use crate::interupts::pic::PICS;
 use crate::keyboard::KEYBOARD;
+use crate::process::run_test_program;
 use crate::timer::TIMER;
 
 mod framebuffer;
@@ -24,6 +25,7 @@ mod memory;
 mod timer;
 mod keyboard;
 mod console;
+mod process;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -93,6 +95,7 @@ extern "C" fn kernel_main() -> ! {
             ("help", _) => println!("Commands: help, echo, uptime"),
             ("echo", text) => println!("{text}"),
             ("uptime", _) => println!("{}s", TIMER.ticks() / timer::TICKS_PER_SECOND as u64),
+            ("usermode", _) => run_test_program(),
             (command, _) => println!("Unknown command: {command}"),
         }
     }

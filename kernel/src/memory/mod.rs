@@ -10,6 +10,7 @@ use crate::println;
 pub mod physical;
 pub mod paging;
 pub mod heap;
+pub mod user;
 
 const KERNEL_STACK_GUARD: u64 = 0xffff_ff00_0000_0000;
 const KERNEL_STACK_PAGES: u64 = 16; // 64 KiB
