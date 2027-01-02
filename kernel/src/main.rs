@@ -10,13 +10,16 @@ use core::fmt::Write;
 
 use limine::BaseRevision;
 use limine::request::{RequestsEndMarker, RequestsStartMarker};
+use x86_64::instructions::interrupts;
 
-use crate::memory::print_memory_map;
+use crate::interupts::pic::PICS;
+use crate::timer::TIMER;
 
 mod framebuffer;
 mod interupts;
 mod gdt;
 mod memory;
+mod timer;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -61,6 +64,13 @@ unsafe extern "C" fn kmain() -> ! {
 // The real kernel main function after setting up our own kernel stack.
 extern "C" fn kernel_main() -> ! {
     println!("Memory initialization sucessfull.");
+    // Initialize hardware interupts
+    PICS.lock().init();
+    TIMER.init();
+    PICS.lock().set_masked(0, false);
+
+    println!("Enabling interupts...");
+    interrupts::enable();
 
     loop {
         unsafe {asm!("hlt")};

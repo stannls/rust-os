@@ -1,7 +1,9 @@
-use crate::{gdt, println};
+use crate::{gdt, println, timer};
 use spin::LazyLock;
 use x86_64::registers::control::Cr2;
 use x86_64::structures::idt::{InterruptDescriptorTable, InterruptStackFrame, PageFaultErrorCode};
+
+pub mod pic;
 
 static IDT: LazyLock<InterruptDescriptorTable> = LazyLock::new(|| {
     let mut idt = InterruptDescriptorTable::new();
@@ -12,6 +14,7 @@ static IDT: LazyLock<InterruptDescriptorTable> = LazyLock::new(|| {
         idt.double_fault.set_handler_fn(double_fault_handler)
             .set_stack_index(gdt::DOUBLE_FAULT_IST_INDEX);
     }
+    idt[pic::OFFSET].set_handler_fn(timer::timer_handler);
     idt
 });
 
