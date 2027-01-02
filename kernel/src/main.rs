@@ -12,6 +12,7 @@ use limine::BaseRevision;
 use limine::request::{RequestsEndMarker, RequestsStartMarker};
 use x86_64::instructions::interrupts;
 
+use crate::console::CONSOLE;
 use crate::interupts::pic::PICS;
 use crate::keyboard::KEYBOARD;
 use crate::timer::TIMER;
@@ -22,6 +23,7 @@ mod gdt;
 mod memory;
 mod timer;
 mod keyboard;
+mod console;
 
 /// Sets the base revision to the latest revision supported by the crate.
 /// See specification for further info.
@@ -80,8 +82,19 @@ extern "C" fn kernel_main() -> ! {
     println!("Enabling interupts...");
     interrupts::enable();
 
+    let mut buf = [0; 256];
     loop {
-        unsafe {asm!("hlt")};
+        print!("> ");
+        let len = CONSOLE.read_line(&mut buf);
+        let line = core::str::from_utf8(&buf[..len]).unwrap_or_default().trim();
+
+        match line.split_once(' ').unwrap_or((line, "")) {
+            ("", _) => {}
+            ("help", _) => println!("Commands: help, echo, uptime"),
+            ("echo", text) => println!("{text}"),
+            ("uptime", _) => println!("{}s", TIMER.ticks() / timer::TICKS_PER_SECOND as u64),
+            (command, _) => println!("Unknown command: {command}"),
+        }
     }
 }
 

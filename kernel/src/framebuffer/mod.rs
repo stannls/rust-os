@@ -80,6 +80,7 @@ impl Writer {
     pub fn write_byte(&mut self, byte: u8) {
         match byte {
             b'\n' => self.new_line(),
+            b'\x08' => self.backspace(),
             byte => {
                 if self.x_pos + self.font.width() as u64 > self.width {
                     self.new_line();
@@ -95,7 +96,7 @@ impl Writer {
         for byte in s.bytes() {
             match byte {
                 // printable ASCII range
-                0x20..=0x7e | b'\n' => self.write_byte(byte),
+                0x20..=0x7e | b'\n' | b'\x08' => self.write_byte(byte),
                 // not part of the printable ASCII range
                 _ => self.write_byte(0xfe),
             }
@@ -150,6 +151,28 @@ impl Writer {
         // framebuffer with these dimensions.
         unsafe {
             self.framebuffer.add(offset).cast::<u32>().write_volatile(color);
+        }
+    }
+
+    /// Move back by one character and erase it
+    fn backspace(&mut self) {
+        let font_width = self.font.width() as u64;
+        let font_height = self.font.height() as u64;
+
+        if self.x_pos == 0 {
+            if self.y_pos == 0 {
+                return;
+            }
+            // Continue after the last column of the previous line
+            self.y_pos -= font_height;
+            self.x_pos = self.width / font_width * font_width;
+        }
+        self.x_pos -= font_width;
+
+        for y in 0..font_height {
+            for x in 0..font_width {
+                self.put_pixel(self.x_pos + x, self.y_pos + y, 0);
+            }
         }
     }
 }
